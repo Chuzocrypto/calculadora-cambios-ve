@@ -1,0 +1,136 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calculadora BCV / USDT / Bs</title>
+  <script src="https://telegram.org"></script>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 14px; background: #0f172a; color: #f8fafc; }
+    .card { background: #1e293b; border-radius: 14px; padding: 14px; margin-bottom: 12px; border: 1px solid #334155; }
+    .header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    h2 { margin: 0; font-size: 16px; color: #38bdf8; }
+    label { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 4px; }
+    input { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+    .row { display: flex; gap: 10px; }
+    .row > div { flex: 1; }
+    .res { background: #0f172a; padding: 12px; border-radius: 10px; font-size: 14px; line-height: 1.7; border-left: 3px solid #38bdf8; }
+    .res b { color: #38bdf8; font-size: 15px; }
+    .btn-mini { width: auto; padding: 6px 12px; font-size: 12px; margin: 0; background: #334155; color: #f8fafc; border-radius: 8px; border: 0; cursor: pointer; }
+    button.main-btn { width: 100%; padding: 12px; border: 0; border-radius: 10px; background: #38bdf8; color: #0f172a; font-weight: 700; font-size: 14px; cursor: pointer; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="header-row">
+      <h2>Tasas en Tiempo Real</h2>
+      <button class="btn-mini" id="btnActualizar">↻ Actualizar</button>
+    </div>
+    <div class="row">
+      <div>
+        <label>USD BCV Mañana (+0.5%)</label>
+        <input type="number" id="tasaBcv" step="0.01" placeholder="0.00" />
+      </div>
+      <div>
+        <label>USDT (Tiempo real)</label>
+        <input type="number" id="tasaUsdt" step="0.01" placeholder="0.00" />
+      </div>
+    </div>
+    <div id="estadoTasas" style="font-size: 12px; color: #34d399;">Iniciando...</div>
+  </div>
+
+  <div class="card">
+    <h2>1. Cambiar Bolívares (Bs) a Divisas</h2>
+    <label>Coloca aquí los Bolívares (Bs) que quieres cambiar:</label>
+    <input type="number" id="montoBs" placeholder="Ej: 1500" step="0.01" />
+    <div class="res" id="resBsADivisa">Escribe un monto en Bs para ver cuánto recibes...</div>
+  </div>
+
+  <div class="card">
+    <h2>2. Cambiar Dólares / USDT a Bolívares</h2>
+    <label>Coloca aquí los USD o USDT que vas a cambiar:</label>
+    <input type="number" id="montoUsd" placeholder="Ej: 20" step="0.01" />
+    <div class="res" id="resDivisaABs">Escribe un monto en $ para ver su valor en Bolívares...</div>
+  </div>
+
+  <button class="main-btn" id="btnCopiar">Copiar resumen para enviar</button>
+
+  <script>
+    if (window.Telegram && window.Telegram.WebApp) {
+      window.Telegram.WebApp.ready();
+      window.Telegram.WebApp.expand();
+    }
+
+    const tasaBcv = document.getElementById("tasaBcv");
+    const tasaUsdt = document.getElementById("tasaUsdt");
+    const estadoTasas = document.getElementById("estadoTasas");
+    const montoBs = document.getElementById("montoBs");
+    const resBsADivisa = document.getElementById("resBsADivisa");
+    const montoUsd = document.getElementById("montoUsd");
+    const resDivisaABs = document.getElementById("resDivisaABs");
+
+    async function cargarTasas() {
+      estadoTasas.textContent = "Conectando con servidor...";
+      try {
+        const res = await fetch("/api/tasas?v=" + Date.now());
+        const data = await res.json();
+        if (data.bcv) tasaBcv.value = Number(data.bcv).toFixed(2);
+        if (data.usdt) tasaUsdt.value = Number(data.usdt).toFixed(2);
+
+        if (data.bcv || data.usdt) {
+          const hora = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+          estadoTasas.textContent = "Actualizado hoy a las " + hora;
+        } else {
+          estadoTasas.textContent = "Sin respuesta de APIs. Escríbelas manual.";
+        }
+        calcular();
+      } catch (err) {
+        estadoTasas.textContent = "Error de conexión: " + err.message;
+      }
+    }
+
+    function calcular() {
+      const bcv = parseFloat(tasaBcv.value) || 0;
+      const usdt = parseFloat(tasaUsdt.value) || 0;
+
+      const bs = parseFloat(montoBs.value) || 0;
+      if (bs > 0 && (bcv > 0 || usdt > 0)) {
+        let txt = `Con <b>${bs.toLocaleString("es-VE")} Bs</b> obtienes:<br>`;
+        if (bcv > 0) txt += `• A tasa USD BCV: <b>${(bs / bcv).toFixed(2)} $</b><br>`;
+        if (usdt > 0) txt += `• A tasa USDT: <b>${(bs / usdt).toFixed(2)} USDT</b>`;
+        resBsADivisa.innerHTML = txt;
+      } else {
+        resBsADivisa.textContent = "Escribe un monto en Bs para ver cuánto recibes...";
+      }
+
+      const usd = parseFloat(montoUsd.value) || 0;
+      if (usd > 0 && (bcv > 0 || usdt > 0)) {
+        let txt = `<b>${usd} $</b> equivalen a:<br>`;
+        if (bcv > 0) txt += `• A tasa USD BCV: <b>${(usd * bcv).toFixed(2)} Bs</b><br>`;
+        if (usdt > 0) txt += `• A tasa USDT: <b>${(usd * usdt).toFixed(2)} Bs</b>`;
+        resDivisaABs.innerHTML = txt;
+      } else {
+        resDivisaABs.textContent = "Escribe un monto en $ para ver su valor en Bolívares...";
+      }
+    }
+
+    document.getElementById("btnActualizar").addEventListener("click", cargarTasas);
+    [tasaBcv, tasaUsdt, montoBs, montoUsd].forEach(el => el.addEventListener("input", calcular));
+
+    document.getElementById("btnCopiar").addEventListener("click", () => {
+      let lineas = [`Tasas: BCV ${tasaBcv.value} Bs | USDT ${tasaUsdt.value} Bs`];
+      if (parseFloat(montoBs.value) > 0) lineas.push(resBsADivisa.innerText);
+      if (parseFloat(montoUsd.value) > 0) lineas.push(resDivisaABs.innerText);
+      navigator.clipboard.writeText(lineas.join("\n\n"));
+      if (window.Telegram?.WebApp?.showAlert) {
+        window.Telegram.WebApp.showAlert("¡Resumen copiado al portapapeles!");
+      } else {
+        alert("¡Resumen copiado al portapapeles!");
+      }
+    });
+
+    cargarTasas();
+  </script>
+</body>
+</html>
